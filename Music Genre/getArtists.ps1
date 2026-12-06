@@ -106,12 +106,11 @@ if ($outputDirectory -and -not (Test-Path -LiteralPath $outputDirectory)) {
 
 $backupPath = $null
 if (Test-Path -LiteralPath $OutputPath) {
-    $backupPath = Backup-JellyfinUtilityFile -Path $OutputPath
+    $backupPath = Save-JellyfinUtilityFile -Path $OutputPath
     Add-JellyfinUtilityLog -LogPath $logPath -Level INFO -Message "Backed up existing data to $backupPath"
 }
 
-$artists |
-    Sort-Object -Property Name |
-    Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding UTF8
-
-Write-Output ("Exported {0} artists to {1}" -f $artists.Count, (Resolve-Path -LiteralPath $OutputPath).Path)
+$sortedArtists = @($artists | Sort-Object -Property Name)
+$exportResult = Export-JellyfinUtilityCsv -InputObject $sortedArtists -Path $OutputPath -LogPath $logPath
+Add-JellyfinUtilityLog -LogPath $logPath -Level INFO -Message "Exported $($sortedArtists.Count) artists"
+Write-Output ("Exported {0} artists to {1}" -f $sortedArtists.Count, $exportResult.OutputPath)

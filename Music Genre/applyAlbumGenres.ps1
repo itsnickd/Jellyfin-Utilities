@@ -5,6 +5,30 @@ Applies classified primary and secondary genres to Jellyfin albums and songs.
 .DESCRIPTION
 Defaults to a dry run. -Apply replaces genres on the selected albums and all
 Audio children. A timestamped CSV/JSON backup snapshot is created before writes.
+
+.PARAMETER ServerUrl
+Base URL of the Jellyfin server.
+
+.PARAMETER InputPath
+Classified album CSV containing PrimaryGenre and SecondaryGenres.
+
+.PARAMETER Apply
+Write the replacements. Without this switch, no Jellyfin data changes.
+
+.PARAMETER PageSize
+Number of records requested per Jellyfin API page.
+
+.PARAMETER DelayMilliseconds
+Optional delay after each song update.
+
+.PARAMETER MaxAlbums
+Optional test limit. Zero processes all rows.
+
+.PARAMETER SnapshotDirectory
+Directory for pre-update album and song JSON snapshots.
+
+.PARAMETER MaxSnapshots
+Maximum number of total snapshot files retained.
 #>
 param(
     [string]$ServerUrl = 'http://atropo:8096',
@@ -19,7 +43,9 @@ param(
     [string]$LogDirectory = (Join-Path $PSScriptRoot 'logs'),
     [ValidateRange(1, 365)]
     [int]$MaxLogFiles = 30,
-    [string]$SnapshotDirectory = (Join-Path $PSScriptRoot 'backups\jellyfin-pre-apply')
+    [string]$SnapshotDirectory = (Join-Path $PSScriptRoot 'backups\jellyfin-pre-apply'),
+    [ValidateRange(1, 365)]
+    [int]$MaxSnapshots = 100
 )
 
 $ErrorActionPreference = 'Stop'
@@ -53,11 +79,12 @@ if ($rows.Count -eq 0) {
 }
 
 if ($Apply) {
-    $classifiedBackup = Backup-JellyfinUtilityFile -Path $InputPath
+    $classifiedBackup = Save-JellyfinUtilityFile -Path $InputPath
     Add-JellyfinUtilityLog -LogPath $logPath -Level INFO -Message "Backed up classified input to $classifiedBackup"
     if (-not (Test-Path -LiteralPath $SnapshotDirectory)) {
         New-Item -ItemType Directory -Path $SnapshotDirectory -Force | Out-Null
     }
+    Remove-JellyfinUtilitySnapshots -SnapshotDirectory $SnapshotDirectory -MaxSnapshots $MaxSnapshots
 }
 
 $availableColumns = @($rows[0].PSObject.Properties.Name)

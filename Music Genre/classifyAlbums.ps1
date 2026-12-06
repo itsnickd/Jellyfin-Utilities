@@ -5,6 +5,21 @@ Classifies Jellyfin albums with a normalized canonical genre taxonomy.
 .DESCRIPTION
 Matches album releases to MusicBrainz, consolidates subgenres, and writes
 classification columns. The default output is a separate classified CSV.
+
+.PARAMETER InputPath
+Raw album CSV exported by getAlbums.ps1.
+
+.PARAMETER OutputPath
+Destination classified CSV.
+
+.PARAMETER DelayMilliseconds
+Delay after each MusicBrainz request.
+
+.PARAMETER MaxAlbums
+Optional test limit. Zero processes all albums.
+
+.PARAMETER Contact
+Application name used in the required MusicBrainz User-Agent.
 #>
 param(
     [string]$InputPath = (Join-Path $PSScriptRoot 'albums.csv'),
@@ -304,16 +319,11 @@ if ($outputDirectory -and -not (Test-Path -LiteralPath $outputDirectory)) {
 
 $temporaryPath = $null
 if ($OutputPath -ieq $InputPath) {
-    $temporaryPath = '{0}.{1}.tmp' -f $OutputPath, [guid]::NewGuid().ToString('N')
-    $backupPath = Backup-JellyfinUtilityFile -Path $OutputPath
-    Add-JellyfinUtilityLog -LogPath $logPath -Level INFO -Message "Backed up existing data to $backupPath"
-    $outputRows |
-        Export-Csv -LiteralPath $temporaryPath -NoTypeInformation -Encoding UTF8
-    Move-Item -LiteralPath $temporaryPath -Destination $OutputPath -Force
+    $exportResult = Export-JellyfinUtilityCsv -InputObject @($outputRows) -Path $OutputPath -LogPath $logPath
 } else {
-    $outputRows |
-        Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding UTF8
+    $exportResult = Export-JellyfinUtilityCsv -InputObject @($outputRows) -Path $OutputPath -LogPath $logPath
 }
 
 Write-Progress -Activity 'Classifying Jellyfin albums' -Completed
-Write-Output ("Classified {0} albums and wrote {1}" -f $outputRows.Count, (Resolve-Path -LiteralPath $OutputPath).Path)
+Add-JellyfinUtilityLog -LogPath $logPath -Level INFO -Message "Classified $($outputRows.Count) albums"
+Write-Output ("Classified {0} albums and wrote {1}" -f $outputRows.Count, $exportResult.OutputPath)

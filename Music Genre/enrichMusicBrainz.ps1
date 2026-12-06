@@ -6,6 +6,21 @@ Adds MusicBrainz genres to artist CSV rows.
 Uses MusicBrainz search and lookup endpoints with throttling and retry handling.
 The output is a separate file when MaxArtists is used; otherwise the existing
 input file is backed up and replaced atomically.
+
+.PARAMETER InputPath
+Artist CSV to read.
+
+.PARAMETER OutputPath
+Optional destination CSV. By default, it overwrites the input with a backup.
+
+.PARAMETER DelayMilliseconds
+Delay after each MusicBrainz request.
+
+.PARAMETER MaxArtists
+Optional test limit. Zero processes all artists.
+
+.PARAMETER Contact
+Application name used in the required MusicBrainz User-Agent.
 #>
 param(
     [string]$InputPath = (Join-Path $PSScriptRoot 'artists-genres.csv'),
@@ -160,16 +175,11 @@ if ($outputDirectory -and -not (Test-Path -LiteralPath $outputDirectory)) {
 
 $temporaryPath = $null
 if ($OutputPath -ieq $InputPath) {
-    $temporaryPath = '{0}.{1}.tmp' -f $OutputPath, [guid]::NewGuid().ToString('N')
-    $backupPath = Backup-JellyfinUtilityFile -Path $OutputPath
-    Add-JellyfinUtilityLog -LogPath $logPath -Level INFO -Message "Backed up existing data to $backupPath"
-    $outputRows |
-        Export-Csv -LiteralPath $temporaryPath -NoTypeInformation -Encoding UTF8
-    Move-Item -LiteralPath $temporaryPath -Destination $OutputPath -Force
+    $exportResult = Export-JellyfinUtilityCsv -InputObject @($outputRows) -Path $OutputPath -LogPath $logPath
 } else {
-    $outputRows |
-        Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding UTF8
+    $exportResult = Export-JellyfinUtilityCsv -InputObject @($outputRows) -Path $OutputPath -LogPath $logPath
 }
 
 Write-Progress -Activity 'Getting MusicBrainz genres' -Completed
-Write-Output ("Updated {0} artists in {1}" -f $outputRows.Count, (Resolve-Path -LiteralPath $OutputPath).Path)
+Add-JellyfinUtilityLog -LogPath $logPath -Level INFO -Message "Updated $($outputRows.Count) artists"
+Write-Output ("Updated {0} artists in {1}" -f $outputRows.Count, $exportResult.OutputPath)

@@ -5,6 +5,21 @@ Exports Jellyfin music albums and album artists to CSV.
 .DESCRIPTION
 Retrieves album metadata in pages and includes Jellyfin item IDs and provider
 IDs. Existing output files are backed up before replacement.
+
+.PARAMETER ServerUrl
+Base URL of the Jellyfin server.
+
+.PARAMETER OutputPath
+Destination CSV file.
+
+.PARAMETER PageSize
+Number of album records requested per page.
+
+.PARAMETER LogDirectory
+Directory for timestamped log files.
+
+.PARAMETER MaxLogFiles
+Maximum number of retained logs for this script.
 #>
 param(
     [string]$ServerUrl = 'http://atropo:8096',
@@ -130,12 +145,11 @@ if ($outputDirectory -and -not (Test-Path -LiteralPath $outputDirectory)) {
 
 $backupPath = $null
 if (Test-Path -LiteralPath $OutputPath) {
-    $backupPath = Backup-JellyfinUtilityFile -Path $OutputPath
+    $backupPath = Save-JellyfinUtilityFile -Path $OutputPath
     Add-JellyfinUtilityLog -LogPath $logPath -Level INFO -Message "Backed up existing data to $backupPath"
 }
 
-$albums |
-    Sort-Object -Property AlbumName, AlbumArtists |
-    Export-Csv -LiteralPath $OutputPath -NoTypeInformation -Encoding UTF8
-
-Write-Output ("Exported {0} albums to {1}" -f $albums.Count, (Resolve-Path -LiteralPath $OutputPath).Path)
+$sortedAlbums = @($albums | Sort-Object -Property AlbumName, AlbumArtists)
+$exportResult = Export-JellyfinUtilityCsv -InputObject $sortedAlbums -Path $OutputPath -LogPath $logPath
+Add-JellyfinUtilityLog -LogPath $logPath -Level INFO -Message "Exported $($sortedAlbums.Count) albums"
+Write-Output ("Exported {0} albums to {1}" -f $sortedAlbums.Count, $exportResult.OutputPath)

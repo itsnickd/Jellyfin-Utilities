@@ -49,7 +49,7 @@ function Add-JellyfinUtilityLog {
     $line = '{0} [{1}] {2}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Level, $Message
     Add-Content -LiteralPath $LogPath -Value $line -Encoding UTF8
     if ($Level -eq 'ERROR') {
-        Write-Error $Message
+        Write-Verbose $Message
     } elseif ($Level -eq 'WARNING') {
         Write-Warning $Message
     } else {
@@ -57,7 +57,7 @@ function Add-JellyfinUtilityLog {
     }
 }
 
-function Backup-JellyfinUtilityFile {
+function Save-JellyfinUtilityFile {
     <#
     .SYNOPSIS
     Creates a timestamped backup copy of an existing file.
@@ -95,4 +95,99 @@ function Backup-JellyfinUtilityFile {
     return $backupPath
 }
 
-Export-ModuleMember -Function Initialize-JellyfinUtilityLog, Add-JellyfinUtilityLog, Backup-JellyfinUtilityFile
+function Export-JellyfinUtilityCsv {
+    <#
+    .SYNOPSIS
+    Writes a CSV atomically and backs up an existing destination.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [object[]]$InputObject,
+
+        [Parameter(Mandatory)]
+        [string]$Path,
+
+        [string]$LogPath,
+
+        [ValidateRange(1, 3650)]
+        [int]$MaxBackups = 100
+    )
+
+    $directory = Split-Path -Parent $Path
+    if ($directory -and -not (Test-Path -LiteralPath $directory)) {
+        New-Item -ItemType Directory -Path $directory -Force | Out-Null
+    }
+
+    $backupPath = $null
+    if (Test-Path -LiteralPath $Path) {
+        $backupPath = Save-JellyfinUtilityFile -Path $Path -MaxBackups $MaxBackups
+        if ($LogPath) {
+            Add-JellyfinUtilityLog -LogPath $LogPath -Level INFO -Message "Backed up existing data to $backupPath"
+        }
+    }
+
+    $temporaryPath = '{0}.{1}.tmp' -f $Path, [guid]::NewGuid().ToString('N')
+    try {
+        $InputObject |
+            Export-Csv -LiteralPath $temporaryPath -NoTypeInformation -Encoding UTF8
+        Move-Item -LiteralPath $temporaryPath -Destination $Path -Force
+    } catch {
+        if (Test-Path -LiteralPath $temporaryPath) {
+            Remove-Item -LiteralPath $temporaryPath -Force
+        }
+        throw
+    }
+
+    return [pscustomobject]@{
+        OutputPath = (Resolve-Path -LiteralPath $Path).Path
+        BackupPath = $backupPath
+    }
+}
+
+function Invoke-JellyfinUtilityMain {
+    <#
+    .SYNOPSIS
+    Adds consistent top-level try/catch/logging around a script action.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$LogPath,
+        [Parameter(Mandatory)]
+        [scriptblock]$Action
+    )
+
+    try {
+        & $Action
+        Add-JellyfinUtilityLog -LogPath $LogPath -Level INFO -Message 'Completed successfully'
+    } catch {
+        Add-JellyfinUtilityLog -LogPath $LogPath -Level ERROR -Message $_.Exception.Message
+        throw
+    }
+}
+
+function Remove-JellyfinUtilitySnapshots {
+    <#
+    .SYNOPSIS
+    Removes snapshots older than a retention count.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$SnapshotDirectory,
+        [ValidateRange(1, 365)]
+        [int]$MaxSnapshots = 100
+    )
+
+    if (-not (Test-Path -LiteralPath $SnapshotDirectory)) {
+        New-Item -ItemType Directory -Path $SnapshotDirectory -Force | Out-Null
+    }
+
+    Get-ChildItem -LiteralPath $SnapshotDirectory -File |
+        Sort-Object -Property LastWriteTime -Descending |
+        Select-Object -Skip $MaxSnapshots |
+        Remove-Item -Force
+}
+
+Export-ModuleMember -Function Initialize-JellyfinUtilityLog, Add-JellyfinUtilityLog, Save-JellyfinUtilityFile, Export-JellyfinUtilityCsv, Invoke-JellyfinUtilityMain, Remove-JellyfinUtilitySnapshots
