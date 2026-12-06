@@ -1,3 +1,5 @@
 backups/
 logs/
+*.csv
+**/*.csv
 
